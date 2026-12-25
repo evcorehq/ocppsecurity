@@ -1,0 +1,31 @@
+# Changelog
+
+All notable changes to this project are listed in this file.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+with the section names of Conventional Changelog. The project follows
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Features
+
+- Add `Profile`, the security profiles 0 to 3, and `Profile.CheckChange`, the
+  rules for a change of profile over OCPP (A00.FR.005 and A05).
+- Add `AuthorizationKey`, the HTTP Basic password of a station (A00.FR.205),
+  and `KeyHash`, the salted hash that a CSMS stores (A01.FR.08).
+  `KeyHash.CheckBasic` checks the Authorization header of a connection
+  request.
+- Add `ServerConfig`, the TLS configuration of a CSMS for profiles 2 and 3:
+  TLS 1.2 or above, the cipher suites of A00.FR.317, and the checks of a
+  server certificate.
+
+### Build System
+
+- Add the shared tooling of the evcore Go repositories: CI, Makefile, release
+  script, testing policy, docs layout, AGENTS.md and the license files.
+
+### Documentation
+
+- State the job of `ocppsecurity` in the README, AGENTS.md and the package
+  comment, and what belongs to other pieces.

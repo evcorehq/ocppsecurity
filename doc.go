@@ -1,0 +1,49 @@
+// Package ocppsecurity holds the rules of the OCPP security profiles that a
+// CSMS applies to the connection of a station: which profile a station uses,
+// the password of HTTP Basic authentication, and TLS.
+//
+// The source is the OCPP 1.6 Security Whitepaper ("Improved security for OCPP
+// 1.6-J", Edition 4), and section 6.2.2 of OCPP-J 1.6. The identifiers in
+// these comments, such as A00.FR.317, are its requirements.
+//
+// The package opens no connection, reads no file and stores nothing. It
+// imports only the standard library. It returns errors and leaves the
+// decision to the caller.
+//
+// # Security profiles
+//
+// A [Profile] is a number from 0 to 3. The CSMS uses one profile for a
+// station and rejects a connection with another (A00.FR.002).
+// [Profile.CheckChange] tells whether a station may change its profile over
+// OCPP: never to a less secure one, except from 3 to 2 when the station
+// allows it (A00.FR.005).
+//
+// # The password
+//
+// In profiles 1 and 2 a station authenticates with HTTP Basic. The username
+// is the station identity and the password is its AuthorizationKey, 16 to 20
+// bytes. [NewAuthorizationKey] makes a random one. The CSMS sends
+// [AuthorizationKey.Hex] to the station and stores the [KeyHash]:
+//
+//	key := ocppsecurity.NewAuthorizationKey()
+//	hash, err := key.Hash()
+//	// Store hash.String(). Send key.Hex() in ChangeConfiguration.req.
+//
+// For each connection request of the station the CSMS checks the
+// Authorization header before it upgrades the connection:
+//
+//	err := hash.CheckBasic(request.Header.Get("Authorization"), identity)
+//	// An error means: answer 401 Unauthorized.
+//
+// An [AuthorizationKey] never prints its value, so it does not reach a log.
+//
+// # TLS
+//
+// [ServerConfig] returns the crypto/tls configuration for profiles 2 and 3:
+// TLS 1.2 or above, the cipher suites that the spec requires, and server
+// certificates that meet its rules. The spec requires suites for RSA and for
+// ECDSA certificates, so one file can hold both.
+//
+// Profile 3 also needs the check of the client certificate of the station.
+// The package does not have it yet.
+package ocppsecurity
