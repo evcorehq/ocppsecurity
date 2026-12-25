@@ -18,7 +18,8 @@ with the section names of Conventional Changelog. The project follows
   request.
 - Add `ServerConfig`, the TLS configuration of a CSMS for profiles 2 and 3:
   TLS 1.2 or above, the cipher suites of A00.FR.317, and the checks of a
-  server certificate.
+  server certificate. It accepts a certificate without an organizationName
+  (A00.FR.509), so a domain validated certificate from a public CA works.
 
 ### Build System
 
