@@ -3,6 +3,8 @@
 package ocppsecurity_test
 
 import (
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"fmt"
 
 	"github.com/evcorehq/ocppsecurity"
@@ -61,4 +63,27 @@ func ExampleProfile_CheckChange() {
 	// Output:
 	// <nil>
 	// ocppsecurity: security profile change not allowed: from 2 to 1
+}
+
+// In security profile 3 the certificate of a connection must belong to the
+// station that connects.
+func ExampleStationSubject_CheckCertificate() {
+	station := ocppsecurity.StationSubject{
+		SerialNumber:     "SN-0001",
+		OrganizationName: "Example CPO",
+	}
+
+	// The certificate of another station of the same CPO. A server takes it
+	// from tls.ConnectionState.PeerCertificates.
+	//
+	//nolint:exhaustruct_v5 // The check reads only the subject here.
+	certificate := &x509.Certificate{
+		Subject: pkix.Name{
+			CommonName: "SN-0002", Organization: []string{"Example CPO"},
+		},
+	}
+
+	fmt.Println(station.CheckCertificate(certificate))
+	// Output:
+	// ocppsecurity: wrong or missing station certificate: the commonName is not the serial number of the station (A00.FR.405)
 }

@@ -140,6 +140,37 @@ func serverConfig(t *testing.T, file certificateFile) *tls.Config {
 	return config
 }
 
+// connect returns the two ends of a TCP connection. Unlike net.Pipe it holds
+// what one end writes, so an alert does not wait for the other end to read.
+//
+//nolint:revive // The first end is the station, the second the CSMS.
+func connect(t *testing.T) (net.Conn, net.Conn) {
+	t.Helper()
+
+	listener, err := new(net.ListenConfig).Listen(
+		t.Context(), "tcp", "127.0.0.1:0",
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = listener.Close() }()
+
+	stationSide, err := new(net.Dialer).DialContext(
+		t.Context(), "tcp", listener.Addr().String(),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	csmsSide, err := listener.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return stationSide, csmsSide
+}
+
 // handshake runs a TLS handshake between a station with the configuration
 // client and a CSMS with the configuration server.
 func handshake(
@@ -148,7 +179,7 @@ func handshake(
 ) (tls.ConnectionState, error) {
 	t.Helper()
 
-	stationSide, csmsSide := net.Pipe()
+	stationSide, csmsSide := connect(t)
 
 	t.Cleanup(func() {
 		_ = stationSide.Close()

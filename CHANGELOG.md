@@ -20,6 +20,8 @@ with the section names of Conventional Changelog. The project follows
   TLS 1.2 or above, the cipher suites of A00.FR.317, and the checks of a
   server certificate. It accepts a certificate without an organizationName
   (A00.FR.509), so a domain validated certificate from a public CA works.
+- Add `StationAuthorities` and `StationSubject.CheckCertificate`, the checks
+  of the certificate of a station in profile 3 (A00.FR.403 to A00.FR.405).
 
 ### Build System
 

@@ -63,7 +63,7 @@ const (
 //
 // It does not check the FQDN itself, nor the dates of the certificate.
 func ServerConfig(certificates, keys []byte) (*tls.Config, error) {
-	chain, err := parseCertificates(certificates)
+	chain, err := parseCertificates(certificates, ErrCertificate)
 	if err != nil {
 		return nil, err
 	}
@@ -94,15 +94,19 @@ func ServerConfig(certificates, keys []byte) (*tls.Config, error) {
 	}, nil
 }
 
-// parseCertificates returns the certificates in the PEM text.
-func parseCertificates(text []byte) ([]*x509.Certificate, error) {
+// parseCertificates returns the certificates in the PEM text. It returns an
+// error that wraps kind if one cannot be read.
+func parseCertificates(
+	text []byte,
+	kind error,
+) ([]*x509.Certificate, error) {
 	var result []*x509.Certificate
 
 	for block, rest := pem.Decode(text); block != nil; {
 		if block.Type == certificateBlock {
 			certificate, err := x509.ParseCertificate(block.Bytes)
 			if err != nil {
-				return nil, fmt.Errorf("%w: %w", ErrCertificate, err)
+				return nil, fmt.Errorf("%w: %w", kind, err)
 			}
 
 			result = append(result, certificate)
@@ -233,6 +237,12 @@ func checkServerCertificate(certificate *x509.Certificate) error {
 		)
 	}
 
+	return checkKey(certificate, ErrCertificate)
+}
+
+// checkKey returns an error that wraps kind if the key of the certificate is
+// weaker than section 2.6.1 allows.
+func checkKey(certificate *x509.Certificate, kind error) error {
 	switch key := certificate.PublicKey.(type) {
 	case *rsa.PublicKey:
 		if key.N.BitLen() >= minRSABits {
@@ -248,6 +258,6 @@ func checkServerCertificate(certificate *x509.Certificate) error {
 
 	return fmt.Errorf(
 		"%w: not an RSA key of 2048 bits or more, nor an ECDSA key of 224 "+
-			"bits or more (A00.FR.502 and A00.FR.503)", ErrCertificate,
+			"bits or more (A00.FR.502 and A00.FR.503)", kind,
 	)
 }

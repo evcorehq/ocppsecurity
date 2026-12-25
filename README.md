@@ -6,8 +6,8 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 `ocppsecurity` holds the rules of the OCPP security profiles that a CSMS
-applies to the connection of a station: the profile, the HTTP Basic password
-and TLS.
+applies to the connection of a station: the profile, the HTTP Basic password,
+TLS and the certificate of the station.
 
 > **Status:** in development, before v1.0.0. The API can change in any
 > commit. Other repositories pin this module by commit until v1.0.0.
@@ -32,10 +32,8 @@ Profile 0 is the value of a station that uses none of them.
 | Tell whether a station may change its profile over OCPP | Store the profile of a station: the core, [evcorehq/ocpp](https://github.com/evcorehq/ocpp) |
 | Make an AuthorizationKey, hash it, and check an Authorization header | Store the hash, or send the key to a station: the core |
 | Build the TLS configuration of the CSMS: versions, cipher suites, rules of the server certificate | Listen for connections: [ocpp-gateway](https://github.com/evcorehq/ocpp-gateway) and [ocppj-ws](https://github.com/evcorehq/ocppj-ws) |
+| Check that a client certificate belongs to a station, and read the CAs that may sign it | Store the CAs or the serial numbers, sign a certificate, or check whether one was revoked |
 | | Build the security messages, such as SecurityEventNotification: [ocpp16messages](https://github.com/evcorehq/ocpp16messages) |
-
-It does not check client certificates yet, so it covers profile 3 only in
-part.
 
 `ocppsecurity` is one piece of the evcore OCPP engine. Every piece can be used
 alone, by any project.
@@ -88,12 +86,35 @@ listener := tls.NewListener(tcp, config)
 - A certificate without an organizationName is accepted, although A00.FR.509
   requires one. So a domain validated certificate from a public CA works.
 
+Check the certificate of a station in profile 3:
+
+```go
+config.ClientCAs, err = ocppsecurity.StationAuthorities(authoritiesPEM)
+config.ClientAuth = tls.VerifyClientCertIfGiven
+
+subject := ocppsecurity.StationSubject{
+    SerialNumber: "SN-0001", OrganizationName: "Example CPO",
+}
+err = subject.CheckCertificate(state.PeerCertificates[0])
+if errors.Is(err, ocppsecurity.ErrStationCertificate) {
+    // End the connection.
+}
+```
+
+- `crypto/tls` checks the certification path and the dates during the
+  handshake (A00.FR.403). A wrong one ends the connection (A00.FR.407).
+- The commonName is the serial number of the station (A00.FR.405), and an
+  organizationName is the CPO, or an organization that the CPO trusts
+  (A00.FR.404). Both must match letter by letter.
+
 | Name | What it is |
 | --- | --- |
 | `Profile` | A security profile, 0 to 3, with `CheckChange` for a change of profile over OCPP |
 | `AuthorizationKey` | The password of a station: `NewAuthorizationKey`, `ParseAuthorizationKey`, `Hex` and `Hash` |
 | `KeyHash` | What the CSMS stores: `ParseKeyHash`, `String` and `CheckBasic` |
 | `ServerConfig` | The `crypto/tls` configuration of the CSMS |
+| `StationAuthorities` | The CAs that may sign the certificate of a station |
+| `StationSubject` | The serial number and the organization of a station, with `CheckCertificate` for its certificate |
 
 ## Dependencies
 
