@@ -10,6 +10,19 @@ import (
 	"github.com/evcorehq/ocppsecurity"
 )
 
+// An OCPP 2.0.1 station sends its BasicAuthPassword as text.
+func ExampleHashBasicAuthPassword() {
+	hash, err := ocppsecurity.HashBasicAuthPassword("DEADBEEFDEADBEEF")
+	fmt.Println(err)
+
+	const header = "Basic QUwxMDAwOkRFQURCRUVGREVBREJFRUY="
+
+	fmt.Println(hash.CheckBasic(header, "AL1000"))
+	// Output:
+	// <nil>
+	// <nil>
+}
+
 // A CSMS stores the hash of the key and checks the Authorization header of
 // each connection request. The values are the example of OCPP-J 1.6, section
 // 6.2.2.
