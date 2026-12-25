@@ -10,7 +10,7 @@ applies to the connection of a station: the profile, the HTTP Basic password,
 TLS and the certificate of the station.
 
 > **Status:** in development, before v1.0.0. The API can change in any
-> commit. Other repositories pin this module by commit until v1.0.0.
+> version, so pin the one that you use.
 > [CHANGELOG.md](CHANGELOG.md) lists each change.
 
 ## Overview
