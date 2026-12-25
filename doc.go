@@ -1,6 +1,7 @@
 // Package ocppsecurity holds the rules of the OCPP security profiles that a
 // CSMS applies to the connection of a station: which profile a station uses,
-// the password of HTTP Basic authentication, and TLS.
+// the password of HTTP Basic authentication, TLS, and the certificate of the
+// station.
 //
 // The source is the OCPP 1.6 Security Whitepaper ("Improved security for OCPP
 // 1.6-J", Edition 4), and section 6.2.2 of OCPP-J 1.6. The identifiers in
@@ -44,6 +45,23 @@
 // certificates that meet its rules. The spec requires suites for RSA and for
 // ECDSA certificates, so one file can hold both.
 //
-// Profile 3 also needs the check of the client certificate of the station.
-// The package does not have it yet.
+// # Station certificates
+//
+// In profile 3 a station authenticates with its own certificate.
+// [StationAuthorities] returns the CAs that may sign it, so that crypto/tls
+// checks the certification path during the handshake:
+//
+//	config, err := ocppsecurity.ServerConfig(certificates, keys)
+//	config.ClientCAs, err = ocppsecurity.StationAuthorities(authorities)
+//	config.ClientAuth = tls.VerifyClientCertIfGiven
+//
+// Then the CSMS checks that the certificate belongs to the station that
+// connects. A certificate of another station has a valid path too:
+//
+//	subject := ocppsecurity.StationSubject{
+//		SerialNumber: "SN-0001", OrganizationName: "Example CPO",
+//	}
+//	err := subject.CheckCertificate(state.PeerCertificates[0])
+//
+// The package does not check whether a certificate was revoked.
 package ocppsecurity
