@@ -31,9 +31,11 @@ const (
 	credentialSeparator = ":"
 )
 
-// KeyHash is the salted hash of an [AuthorizationKey]. "The Central System
-// SHOULD only store salted password hashes, not the passwords themselves"
-// (OCPP 1.6 Security Whitepaper, A01.FR.08).
+// KeyHash is the salted hash of the password of a station: an
+// [AuthorizationKey] in OCPP 1.6, and a BasicAuthPassword in OCPP 2.0.1 (see
+// [HashBasicAuthPassword]). "The Central System SHOULD only store salted
+// password hashes, not the passwords themselves" (OCPP 1.6 Security
+// Whitepaper, A01.FR.08).
 //
 // It is PBKDF2 with HMAC-SHA-256, 100,000 iterations and a random salt of 16
 // bytes. The text of the hash holds the number of iterations, so a later
@@ -49,9 +51,14 @@ type KeyHash struct {
 // Hash returns the salted hash of the key, to store. Two hashes of one key
 // differ, because each has its own salt.
 func (k AuthorizationKey) Hash() (KeyHash, error) {
+	return newHash(k.text())
+}
+
+// newHash returns the hash of password with a new salt.
+func newHash(password string) (KeyHash, error) {
 	salt := string(randomBytes(saltLength))
 
-	sum, err := derive(k.text(), salt, hashIterations)
+	sum, err := derive(password, salt, hashIterations)
 	if err != nil {
 		return KeyHash{}, err
 	}
@@ -100,13 +107,13 @@ func (h KeyHash) String() string {
 // CheckBasic returns nil if authorization, the Authorization header of a
 // connection request, holds the HTTP Basic credentials of the station: the
 // username is identity, the station identity in the URL of the request, and
-// the password is the key that h is the hash of (OCPP 1.6 Security
-// Whitepaper, A00.FR.204 and A00.FR.207). Otherwise it returns
-// [ErrUnauthorized].
+// the password is the one that h is the hash of (A00.FR.204 and A00.FR.207,
+// in OCPP 1.6 and 2.0.1). Otherwise it returns [ErrUnauthorized].
 //
 // The username must have the same spelling as identity, because a station
-// uses one identity for both. The password is the bytes of the key. The
-// check takes the same time for every wrong password.
+// uses one identity for both. The password is the bytes of the key in OCPP
+// 1.6, and the text of the password in OCPP 2.0.1. The check takes the same
+// time for every wrong password.
 func (h KeyHash) CheckBasic(authorization, identity string) error {
 	scheme, encoded, _ := strings.Cut(authorization, " ")
 
@@ -132,7 +139,7 @@ func (h KeyHash) CheckBasic(authorization, identity string) error {
 // matches reports whether h is the hash of password.
 func (h KeyHash) matches(password string) bool {
 	// A longer password matches no key. The zero hash has no iterations.
-	if len(password) > maxKeyLength || h.iterations == noIterations {
+	if len(password) > maxPasswordLength || h.iterations == noIterations {
 		return false
 	}
 

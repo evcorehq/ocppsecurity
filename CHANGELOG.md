@@ -16,6 +16,8 @@ with the section names of Conventional Changelog. The project follows
   and `KeyHash`, the salted hash that a CSMS stores (A01.FR.08).
   `KeyHash.CheckBasic` checks the Authorization header of a connection
   request.
+- Add `HashBasicAuthPassword`, for the password of an OCPP 2.0.1 station
+  (A00.FR.205). `KeyHash.CheckBasic` accepts passwords of up to 64 bytes.
 - Add `ServerConfig`, the TLS configuration of a CSMS for profiles 2 and 3:
   TLS 1.2 or above, the cipher suites of A00.FR.317, and the checks of a
   server certificate. It accepts a certificate without an organizationName

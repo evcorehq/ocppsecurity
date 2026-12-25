@@ -4,7 +4,8 @@
 // station.
 //
 // The source is the OCPP 1.6 Security Whitepaper ("Improved security for OCPP
-// 1.6-J", Edition 4), and section 6.2.2 of OCPP-J 1.6. The identifiers in
+// 1.6-J", Edition 4), and section 6.2.2 of OCPP-J 1.6. OCPP 2.0.1 has the same
+// profiles (Part 2, use cases A00 to A05). The identifiers in
 // these comments, such as A00.FR.317, are its requirements.
 //
 // The package opens no connection, reads no file and stores nothing. It
@@ -35,6 +36,10 @@
 //
 //	err := hash.CheckBasic(request.Header.Get("Authorization"), identity)
 //	// An error means: answer 401 Unauthorized.
+//
+// An OCPP 2.0.1 station has a BasicAuthPassword: a text of 16 to 64
+// characters, which it sends as it is (OCPP 2.0.1 Part 2, A00.FR.205).
+// [HashBasicAuthPassword] returns its KeyHash.
 //
 // An [AuthorizationKey] never prints its value, so it does not reach a log.
 //

@@ -111,6 +111,7 @@ if errors.Is(err, ocppsecurity.ErrStationCertificate) {
 | --- | --- |
 | `Profile` | A security profile, 0 to 3, with `CheckChange` for a change of profile over OCPP |
 | `AuthorizationKey` | The password of a station: `NewAuthorizationKey`, `ParseAuthorizationKey`, `Hex` and `Hash` |
+| `HashBasicAuthPassword` | The hash of the password of an OCPP 2.0.1 station, a text of 16 to 64 characters |
 | `KeyHash` | What the CSMS stores: `ParseKeyHash`, `String` and `CheckBasic` |
 | `ServerConfig` | The `crypto/tls` configuration of the CSMS |
 | `StationAuthorities` | The CAs that may sign the certificate of a station |

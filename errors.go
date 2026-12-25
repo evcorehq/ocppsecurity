@@ -17,6 +17,13 @@ var (
 			"16 to 20 bytes",
 	)
 
+	// ErrInvalidPassword means that a text is not a valid BasicAuthPassword
+	// (OCPP 2.0.1 Part 2, A00.FR.205). The error never holds the text.
+	ErrInvalidPassword = errors.New(
+		"ocppsecurity: a BasicAuthPassword has 16 to 64 characters, each a " +
+			"letter, a digit or one of \"*-_=:+|@.\"",
+	)
+
 	// ErrInvalidHash means that a text is not the text of a [KeyHash].
 	ErrInvalidHash = errors.New("ocppsecurity: not a key hash")
 
