@@ -31,6 +31,7 @@ The first release. The API can change in any version before v1.0.0.
 
 ### Build System
 
+- A release tag needs no signature for now.
 - Add the shared tooling of the evcore Go repositories: CI, Makefile, release
   script, testing policy, docs layout, AGENTS.md and the license files.
 
