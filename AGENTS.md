@@ -22,7 +22,7 @@ What belongs elsewhere:
   [ocpp16messages](https://github.com/evcorehq/ocpp16messages), and what the
   CSMS does with them to [ocpp16](https://github.com/evcorehq/ocpp16).
 - The listener belongs to
-  [ocpp-gateway](https://github.com/evcorehq/ocpp-gateway) and the WebSocket
+  [ocppgateway](https://github.com/evcorehq/ocppgateway) and the WebSocket
   to [ocppws](https://github.com/evcorehq/ocppws).
 - The profile and the key hash of each station are data of the core,
   [evcorehq/ocpp](https://github.com/evcorehq/ocpp).
@@ -106,7 +106,7 @@ The `Makefile` is the same in every Go repository of the engine.
   table of the README, with its reason. Logging is `log/slog`. Tests use
   `testing` only: no testify.
 - **One way imports.** Pieces import from the low pieces up to the two
-  programs. No piece imports `ocpp-gateway` or `evcorehq/ocpp`.
+  programs. No piece imports `ocppgateway` or `evcorehq/ocpp`.
 - **Domain code is pure.** Domain packages import only the OCPP primitive
   libraries. They know no SQL, no gRPC, no queue and no websocket. Stores,
   queues and APIs are ports, with adapters in their own sub-packages.
