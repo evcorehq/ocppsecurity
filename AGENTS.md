@@ -23,7 +23,7 @@ What belongs elsewhere:
   CSMS does with them to [ocpp16](https://github.com/evcorehq/ocpp16).
 - The listener belongs to
   [ocpp-gateway](https://github.com/evcorehq/ocpp-gateway) and the WebSocket
-  to [ocppj-ws](https://github.com/evcorehq/ocppj-ws).
+  to [ocppws](https://github.com/evcorehq/ocppws).
 - The profile and the key hash of each station are data of the core,
   [evcorehq/ocpp](https://github.com/evcorehq/ocpp).
 
