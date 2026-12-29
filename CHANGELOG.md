@@ -8,6 +8,8 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+## [v0.2.0] - 2026-12-29
+
 ### Features
 
 - `NewBasicAuthPassword` returns a random password for a station of any OCPP
