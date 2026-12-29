@@ -14,7 +14,9 @@ import (
 // allowed has each kind of character that a passwordString can hold.
 const allowed = "azAZ09*-_=:+|@."
 
-// A new password works for OCPP 1.6 and for OCPP 2.x, and no two are the same.
+// A new password works for OCPP 2.x (Part 2, A00.FR.205), and in hexadecimal
+// digits for OCPP 1.6 (OCPP-J 1.6, section 6.2.2). No two are the same
+// (A01.FR.07).
 func TestNewBasicAuthPassword(t *testing.T) {
 	t.Parallel()
 
