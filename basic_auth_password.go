@@ -1,6 +1,9 @@
 package ocppsecurity
 
-import "strings"
+import (
+	"crypto/rand"
+	"strings"
+)
 
 // Limits of a BasicAuthPassword: "minimum 16 and a maximum as defined by the
 // maxLimit of configuration variable BasicAuthPassword, which must be at least
@@ -14,6 +17,22 @@ const (
 // 2, primitive datatypes).
 const passwordCharacters = "abcdefghijklmnopqrstuvwxyz" +
 	"ABCDEFGHIJKLMNOPQRSTUVWXYZ" + "0123456789" + "*-_=:+|@."
+
+// madeLength is the length of a new password: the most bytes that an
+// AuthorizationKey of OCPP 1.6 can have.
+const madeLength = maxKeyLength
+
+// NewBasicAuthPassword returns a random password for a station: a
+// passwordString of 20 characters, with 100 random bits. "Passwords SHOULD be
+// generated randomly to ensure that the passwords have sufficient entropy"
+// (OCPP 2.0.1 Part 2, A01.FR.07).
+//
+// A station of any OCPP version can use it. Its bytes in hexadecimal digits are
+// an [AuthorizationKey] of OCPP 1.6, so a CSMS can make a password before it
+// knows the version of the station.
+func NewBasicAuthPassword() string {
+	return rand.Text()[:madeLength]
+}
 
 // HashBasicAuthPassword returns the salted hash of the password of an OCPP
 // 2.0.1 station, to store (A01.FR.08). The password is the value of the
