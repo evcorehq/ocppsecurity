@@ -3,6 +3,7 @@
 package ocppsecurity_test
 
 import (
+	"encoding/hex"
 	"errors"
 	"strings"
 	"testing"
@@ -12,6 +13,28 @@ import (
 
 // allowed has each kind of character that a passwordString can hold.
 const allowed = "azAZ09*-_=:+|@."
+
+// A new password works for OCPP 1.6 and for OCPP 2.x, and no two are the same.
+func TestNewBasicAuthPassword(t *testing.T) {
+	t.Parallel()
+
+	password := ocppsecurity.NewBasicAuthPassword()
+	if password == ocppsecurity.NewBasicAuthPassword() {
+		t.Error("two passwords are the same")
+	}
+
+	_, err := ocppsecurity.HashBasicAuthPassword(password)
+	if err != nil {
+		t.Errorf("HashBasicAuthPassword: %v", err)
+	}
+
+	_, err = ocppsecurity.ParseAuthorizationKey(
+		hex.EncodeToString([]byte(password)),
+	)
+	if err != nil {
+		t.Errorf("ParseAuthorizationKey: %v", err)
+	}
+}
 
 func TestHashBasicAuthPassword(t *testing.T) {
 	t.Parallel()
