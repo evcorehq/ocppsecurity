@@ -8,6 +8,11 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### Build System
+
+- `make test-coverage` and `make test-bench` fail on macOS too when a test
+  fails.
+
 ## [v0.2.0] - 2026-12-29
 
 ### Features
