@@ -8,6 +8,12 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### Features
+
+- `NewBasicAuthPassword` returns a random password for a station of any OCPP
+  version: a text for OCPP 2.0.1 and 2.1 (Part 2, A00.FR.205), and its bytes in
+  hexadecimal digits for OCPP 1.6.
+
 ### Build System
 
 - `scripts/release.sh` stops when the Full tests workflow did not pass for the

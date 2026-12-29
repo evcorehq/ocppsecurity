@@ -39,7 +39,8 @@
 //
 // An OCPP 2.0.1 station has a BasicAuthPassword: a text of 16 to 64
 // characters, which it sends as it is (OCPP 2.0.1 Part 2, A00.FR.205).
-// [HashBasicAuthPassword] returns its KeyHash.
+// [NewBasicAuthPassword] makes a random one, and [HashBasicAuthPassword] returns
+// the KeyHash of one.
 //
 // An [AuthorizationKey] never prints its value, so it does not reach a log.
 //

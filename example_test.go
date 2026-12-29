@@ -3,12 +3,26 @@
 package ocppsecurity_test
 
 import (
+	"encoding/hex"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"fmt"
 
 	"github.com/evcorehq/ocppsecurity"
 )
+
+// A new password is a text for OCPP 2.0.1 and 2.1. Its bytes in hexadecimal
+// digits are the AuthorizationKey of OCPP 1.6.
+func ExampleNewBasicAuthPassword() {
+	password := ocppsecurity.NewBasicAuthPassword()
+	_, err := ocppsecurity.ParseAuthorizationKey(
+		hex.EncodeToString([]byte(password)),
+	)
+
+	fmt.Println(len(password), err)
+	// Output:
+	// 20 <nil>
+}
 
 // An OCPP 2.0.1 station sends its BasicAuthPassword as text.
 func ExampleHashBasicAuthPassword() {
