@@ -15,6 +15,10 @@ with the section names of Conventional Changelog. The project follows
   without its ECDSA certificate (A00.FR.317) or without one of its CAs.
 - `AuthorizationKey.Hash` returns `ErrInvalidKey` for the zero value. Before,
   its hash accepted the empty password.
+- **BREAKING:** `ServerConfig` refuses a server certificate without an
+  organizationName, which A00.FR.509 requires. A domain validated certificate
+  from a public CA, such as Let's Encrypt, has none, so a CSMS needs a
+  certificate with one.
 
 ### Build System
 

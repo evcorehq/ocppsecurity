@@ -67,10 +67,9 @@ const (
 //     under 224 bits, or neither RSA nor ECDSA (A00.FR.501 to A00.FR.503)
 //   - a server certificate has no commonName in its subject, which must be
 //     the FQDN of the CSMS (A00.FR.510)
-//
-// It accepts a certificate without an organizationName, although A00.FR.509
-// requires one: a domain validated certificate from a public CA has none, and
-// A00.FR.308 makes the station check only the commonName.
+//   - a server certificate has no organizationName in its subject
+//     (A00.FR.509). A domain validated certificate from a public CA has none,
+//     so it cannot be used.
 //
 // It does not check the FQDN itself, nor the dates of the certificate.
 //
@@ -316,6 +315,13 @@ func checkServerCertificate(certificate *x509.Certificate) error {
 	if certificate.Subject.CommonName == "" {
 		return fmt.Errorf(
 			"%w: no commonName in the subject (A00.FR.510)", ErrCertificate,
+		)
+	}
+
+	if strings.Join(certificate.Subject.Organization, "") == "" {
+		return fmt.Errorf(
+			"%w: no organizationName in the subject (A00.FR.509)",
+			ErrCertificate,
 		)
 	}
 
