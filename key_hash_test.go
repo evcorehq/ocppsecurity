@@ -56,6 +56,22 @@ func TestKeyHash_CheckBasic_specExample(t *testing.T) {
 	}
 }
 
+// The zero value is no key, so no hash of it lets a station in with an empty
+// password.
+func TestAuthorizationKey_Hash_zero(t *testing.T) {
+	t.Parallel()
+
+	hash, err := ocppsecurity.AuthorizationKey{}.Hash()
+	if !errors.Is(err, ocppsecurity.ErrInvalidKey) {
+		t.Errorf("got %v, want ErrInvalidKey", err)
+	}
+
+	err = hash.CheckBasic(basic(specIdentity+colon), specIdentity)
+	if err == nil {
+		t.Error("the empty password is accepted")
+	}
+}
+
 func TestKeyHash_CheckBasic_refuses(t *testing.T) {
 	t.Parallel()
 

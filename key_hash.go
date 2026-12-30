@@ -49,8 +49,13 @@ type KeyHash struct {
 }
 
 // Hash returns the salted hash of the key, to store. Two hashes of one key
-// differ, because each has its own salt.
+// differ, because each has its own salt. It returns [ErrInvalidKey] for the
+// zero value, which is no key.
 func (k AuthorizationKey) Hash() (KeyHash, error) {
+	if k.value == nil {
+		return KeyHash{}, ErrInvalidKey
+	}
+
 	return newHash(k.text())
 }
 
