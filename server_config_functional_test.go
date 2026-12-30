@@ -28,7 +28,7 @@ const (
 	// rsaBits is the smallest RSA key that the spec allows, and weakBits one
 	// that it does not allow.
 	rsaBits  = 2048
-	weakBits = 1024
+	weakBits = 2047
 	// certificateLife is the validity of a test certificate.
 	certificateLife = time.Hour
 	// errHandshake reports an error that a test did not expect.
@@ -37,6 +37,8 @@ const (
 	owner = "CPO"
 	// serial is the serial number of a test certificate.
 	serial = 7
+	// firstCertificate is the index of the certificate of the CSMS itself.
+	firstCertificate = 0
 )
 
 // certificateFile is a certificate and its key, in PEM.
@@ -44,11 +46,13 @@ type certificateFile struct {
 	certificate, key []byte
 }
 
-// newCertificate returns a self-signed certificate for the key.
+// newCertificate returns a self-signed certificate for the key. It has the
+// given dnsNames.
 func newCertificate(
 	t *testing.T,
 	signer crypto.Signer,
 	commonName, organization string,
+	dnsNames ...string,
 ) certificateFile {
 	t.Helper()
 
@@ -58,7 +62,7 @@ func newCertificate(
 		Subject: pkix.Name{
 			CommonName: commonName, Organization: []string{organization},
 		},
-		DNSNames:              []string{serverName},
+		DNSNames:              dnsNames,
 		NotBefore:             time.Now().Add(-certificateLife),
 		NotAfter:              time.Now().Add(certificateLife),
 		BasicConstraintsValid: true,
@@ -114,12 +118,17 @@ func ecdsaKey(t *testing.T) *ecdsa.PrivateKey {
 	return key
 }
 
-// bothCertificates returns one file with an RSA and an ECDSA certificate.
-func bothCertificates(t *testing.T) certificateFile {
+// bothCertificates returns one file with an RSA and an ECDSA certificate, in
+// that order. Both have the given dnsNames.
+func bothCertificates(t *testing.T, dnsNames ...string) certificateFile {
 	t.Helper()
 
-	rsaFile := newCertificate(t, rsaKey(t, rsaBits), serverName, owner)
-	ecdsaFile := newCertificate(t, ecdsaKey(t), serverName, owner)
+	rsaFile := newCertificate(
+		t, rsaKey(t, rsaBits), serverName, owner, dnsNames...,
+	)
+	ecdsaFile := newCertificate(
+		t, ecdsaKey(t), serverName, owner, dnsNames...,
+	)
 
 	return certificateFile{
 		certificate: slices.Concat(rsaFile.certificate, ecdsaFile.certificate),
@@ -240,20 +249,74 @@ func checkSuite(t *testing.T, server *tls.Config, suite uint16) {
 func TestServerConfig_cipherSuitesOfTheSpec(t *testing.T) {
 	t.Parallel()
 
-	server := serverConfig(t, bothCertificates(t))
+	// A00.FR.511: a dnsName "SHOULD NOT be used", so the FQDN can be in the
+	// commonName alone.
+	rsaFirst := serverConfig(t, bothCertificates(t))
+	file := bothCertificates(t)
+	block, rest := pem.Decode(file.certificate)
+	file.certificate = slices.Concat(rest, pem.EncodeToMemory(block))
+	ecdsaFirst := serverConfig(t, file)
 
-	// The four cipher suites of A00.FR.317.
-	for _, suite := range []uint16{
-		tls.TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,
-		tls.TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,
-		tls.TLS_RSA_WITH_AES_128_GCM_SHA256,
-		tls.TLS_RSA_WITH_AES_256_GCM_SHA384,
+	for name, server := range map[string]*tls.Config{
+		"RSA first":   rsaFirst,
+		"ECDSA first": ecdsaFirst,
+		"dnsName":     serverConfig(t, bothCertificates(t, serverName)),
 	} {
-		t.Run(tls.CipherSuiteName(suite), func(t *testing.T) {
-			t.Parallel()
+		// The four cipher suites of A00.FR.317.
+		for _, suite := range []uint16{
+			tls.TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,
+			tls.TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,
+			tls.TLS_RSA_WITH_AES_128_GCM_SHA256,
+			tls.TLS_RSA_WITH_AES_256_GCM_SHA384,
+		} {
+			t.Run(name+"/"+tls.CipherSuiteName(suite), func(t *testing.T) {
+				t.Parallel()
 
-			checkSuite(t, server, suite)
-		})
+				checkSuite(t, server, suite)
+			})
+		}
+	}
+}
+
+// A certificate with the server name as its dnsName wins over an earlier one
+// without it.
+func TestServerConfig_serverName(t *testing.T) {
+	t.Parallel()
+
+	other := newCertificate(t, ecdsaKey(t), "other.example.com", owner)
+	named := newCertificate(t, ecdsaKey(t), serverName, owner, serverName)
+
+	state, err := handshake(t, serverConfig(t, certificateFile{
+		certificate: slices.Concat(other.certificate, named.certificate),
+		key:         slices.Concat(other.key, named.key),
+	}), stationConfig(
+		tls.VersionTLS12, tls.TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,
+	))
+	if err != nil {
+		t.Fatalf(errHandshake, err)
+	}
+
+	err = state.PeerCertificates[firstCertificate].VerifyHostname(serverName)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A00.FR.312: TLS 1.2 or above. The server gets a cipher suite of TLS 1.1 here,
+// so that only its lowest version can refuse the station.
+func TestServerConfig_lowestVersion(t *testing.T) {
+	t.Parallel()
+
+	server := serverConfig(t, bothCertificates(t))
+	server.CipherSuites = append(
+		server.CipherSuites, tls.TLS_RSA_WITH_AES_128_CBC_SHA,
+	)
+
+	_, err := handshake(t, server, stationConfig(
+		tls.VersionTLS11, tls.TLS_RSA_WITH_AES_128_CBC_SHA,
+	))
+	if err == nil {
+		t.Fatal("the CSMS accepted TLS 1.1")
 	}
 }
 
@@ -263,10 +326,6 @@ func TestServerConfig_refuses(t *testing.T) {
 	server := serverConfig(t, bothCertificates(t))
 
 	for name, client := range map[string]*tls.Config{
-		// A00.FR.312 and A00.FR.314: TLS 1.2 or above.
-		"TLS 1.1": stationConfig(
-			tls.VersionTLS11, tls.TLS_RSA_WITH_AES_128_CBC_SHA,
-		),
 		// A00.FR.319: no cipher suite that is unsuitable for legacy use.
 		"3DES": stationConfig(
 			tls.VersionTLS12, tls.TLS_RSA_WITH_3DES_EDE_CBC_SHA,

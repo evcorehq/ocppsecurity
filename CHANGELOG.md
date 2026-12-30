@@ -8,6 +8,18 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### Bug Fixes
+
+- `ServerConfig` chooses the certificate by the cipher suites that the station
+  offers. Before, a CSMS with an RSA and an ECDSA certificate without a
+  `dnsName` (A00.FR.511) always served the first one, and two of the four cipher
+  suites of A00.FR.317 failed for a station that sends the server name.
+
+### Documentation
+
+- `KeyHash.CheckBasic` states that a password of more than 64 bytes is refused
+  at once.
+
 ### Build System
 
 - `make test-coverage` and `make test-bench` fail on macOS too when a test
