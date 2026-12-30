@@ -3,6 +3,7 @@
 package ocppsecurity_test
 
 import (
+	"bytes"
 	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -382,6 +383,14 @@ func TestServerConfig_sendsTheChain(t *testing.T) {
 	}
 }
 
+// damage breaks the base64 text of the PEM block. Package pem leaves such a
+// block out without an error.
+func damage(text []byte) []byte {
+	const first = 1
+
+	return bytes.Replace(text, []byte("-----\nM"), []byte("-----\n?"), first)
+}
+
 func TestServerConfig_invalid(t *testing.T) {
 	t.Parallel()
 
@@ -398,6 +407,14 @@ func TestServerConfig_invalid(t *testing.T) {
 		"no commonName":  noName,
 		"broken certificate": {
 			encodePEM("CERTIFICATE", []byte("x")), valid.key,
+		},
+		"unreadable certificate block": {
+			slices.Concat(valid.certificate, damage(other.certificate)),
+			valid.key,
+		},
+		"unreadable key block": {
+			slices.Concat(valid.certificate, other.certificate),
+			slices.Concat(valid.key, damage(other.key)),
 		},
 		"broken key": {
 			valid.certificate, encodePEM("PRIVATE KEY", []byte("x")),

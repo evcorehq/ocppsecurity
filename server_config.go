@@ -29,6 +29,9 @@ const (
 	// keyBlockSuffix ends the type of a PEM block with a private key:
 	// "PRIVATE KEY", "RSA PRIVATE KEY" or "EC PRIVATE KEY".
 	keyBlockSuffix = "PRIVATE KEY"
+	// newLine and blockStart find the start of a PEM block.
+	newLine    = "\n"
+	blockStart = newLine + "-----BEGIN "
 )
 
 // ServerConfig returns the TLS configuration of a CSMS for security profiles
@@ -146,19 +149,24 @@ func parseCertificates(
 	text []byte,
 	kind error,
 ) ([]*x509.Certificate, error) {
+	blocks, err := pemBlocks(text, kind)
+	if err != nil {
+		return nil, err
+	}
+
 	var result []*x509.Certificate
 
-	for block, rest := pem.Decode(text); block != nil; {
-		if block.Type == certificateBlock {
-			certificate, err := x509.ParseCertificate(block.Bytes)
-			if err != nil {
-				return nil, fmt.Errorf("%w: %w", kind, err)
-			}
-
-			result = append(result, certificate)
+	for _, block := range blocks {
+		if block.Type != certificateBlock {
+			continue
 		}
 
-		block, rest = pem.Decode(rest)
+		certificate, err := x509.ParseCertificate(block.Bytes)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %w", kind, err)
+		}
+
+		result = append(result, certificate)
 	}
 
 	return result, nil
@@ -166,21 +174,26 @@ func parseCertificates(
 
 // parseKeys returns the private keys in the PEM text.
 func parseKeys(text []byte) ([]crypto.Signer, error) {
+	blocks, err := pemBlocks(text, ErrCertificate)
+	if err != nil {
+		return nil, err
+	}
+
 	var result []crypto.Signer
 
-	for block, rest := pem.Decode(text); block != nil; {
-		if strings.HasSuffix(block.Type, keyBlockSuffix) {
-			signer, isSigner := parseKey(block.Bytes).(crypto.Signer)
-			if !isSigner {
-				return nil, fmt.Errorf(
-					"%w: a private key cannot be read", ErrCertificate,
-				)
-			}
-
-			result = append(result, signer)
+	for _, block := range blocks {
+		if !strings.HasSuffix(block.Type, keyBlockSuffix) {
+			continue
 		}
 
-		block, rest = pem.Decode(rest)
+		signer, isSigner := parseKey(block.Bytes).(crypto.Signer)
+		if !isSigner {
+			return nil, fmt.Errorf(
+				"%w: a private key cannot be read", ErrCertificate,
+			)
+		}
+
+		result = append(result, signer)
 	}
 
 	if result == nil {
@@ -188,6 +201,29 @@ func parseKeys(text []byte) ([]crypto.Signer, error) {
 	}
 
 	return result, nil
+}
+
+// pemBlocks returns the blocks of the PEM text. pem.Decode leaves out a block
+// that it cannot read, so pemBlocks counts them. It returns an error that wraps
+// kind if one is missing.
+func pemBlocks(text []byte, kind error) ([]*pem.Block, error) {
+	var blocks []*pem.Block
+
+	for block, rest := pem.Decode(text); block != nil; {
+		blocks = append(blocks, block)
+		block, rest = pem.Decode(rest)
+	}
+
+	// A block starts on its own line.
+	started := strings.Count(newLine+string(text), blockStart)
+	if started > len(blocks) {
+		return nil, fmt.Errorf(
+			"%w: %d of %d PEM blocks cannot be read",
+			kind, started-len(blocks), started,
+		)
+	}
+
+	return blocks, nil
 }
 
 // parseKey returns the private key in raw, which is in one of the three
