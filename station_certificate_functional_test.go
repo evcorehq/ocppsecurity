@@ -228,7 +228,7 @@ func TestStationAuthorities_invalid(t *testing.T) {
 		"no PEM":           []byte("x"),
 		"broken":           encodePEM(certificateType, []byte("x")),
 		"unreadable block": slices.Concat(good, damage(good)),
-		"no CA":            encodePEM(
+		"no CA": encodePEM(
 			certificateType, station.Certificate[stationIndex],
 		),
 		"weak key": newCertificate(
