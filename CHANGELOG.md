@@ -13,6 +13,8 @@ with the section names of Conventional Changelog. The project follows
 - `ServerConfig` and `StationAuthorities` return an error when a PEM block of
   the text cannot be read. They left such a block out, so a CSMS could run
   without its ECDSA certificate (A00.FR.317) or without one of its CAs.
+- `AuthorizationKey.Hash` returns `ErrInvalidKey` for the zero value. Before,
+  its hash accepted the empty password.
 
 ### Build System
 
