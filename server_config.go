@@ -1,6 +1,7 @@
 package ocppsecurity
 
 import (
+	"cmp"
 	"crypto"
 	"crypto/ecdsa"
 	"crypto/rsa"
@@ -21,6 +22,8 @@ const (
 const (
 	// lastItem is the distance of the last item of a list from its length.
 	lastItem = 1
+	// firstItem is the index of the first item of a list.
+	firstItem = 0
 	// certificateBlock is the type of a PEM block with a certificate.
 	certificateBlock = "CERTIFICATE"
 	// keyBlockSuffix ends the type of a PEM block with a private key:
@@ -48,6 +51,11 @@ const (
 // order. The suites that A00.FR.317 requires need "2 different certificates
 // to support both Digital Signature Algorithms (RSA and ECDSA)", so a CSMS
 // that serves every station has one of each. ServerConfig accepts one alone.
+//
+// Each station gets a certificate for the cipher suites that it offers. A
+// certificate whose dnsName is the server name that the station sends comes
+// first. The FQDN can be in the commonName alone, because a dnsName "SHOULD NOT
+// be used" (A00.FR.511).
 //
 // ServerConfig returns an error that wraps [ErrCertificate] if:
 //   - a PEM block cannot be read, there is no key, or a key has no
@@ -80,8 +88,9 @@ func ServerConfig(certificates, keys []byte) (*tls.Config, error) {
 
 	//nolint:exhaustruct_v5 // The zero values are the safe defaults.
 	return &tls.Config{
-		Certificates: pairs,
-		MinVersion:   tls.VersionTLS12,
+		Certificates:   pairs,
+		GetCertificate: chooser(pairs),
+		MinVersion:     tls.VersionTLS12,
 		//nolint:gosec // A00.FR.317 requires the two TLS_RSA suites.
 		CipherSuites: []uint16{
 			tls.TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,
@@ -92,6 +101,40 @@ func ServerConfig(certificates, keys []byte) (*tls.Config, error) {
 			tls.TLS_RSA_WITH_AES_256_GCM_SHA384,
 		},
 	}, nil
+}
+
+// chooser returns a function that chooses the certificate for a station that
+// sends a server name. Package crypto/tls compares that name with the dnsName
+// of a certificate only. When none has a dnsName (A00.FR.511), it takes the
+// first certificate, also for a station that offers no suite for its key.
+func chooser(
+	certificates []tls.Certificate,
+) func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
+	return func(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
+		unnamed := *hello
+		unnamed.ServerName = ""
+
+		// The last one lets crypto/tls refuse the station with its own alert.
+		return cmp.Or(
+			supported(hello, certificates),
+			supported(&unnamed, certificates),
+			&certificates[firstItem],
+		), nil
+	}
+}
+
+// supported returns the first certificate that suits the station, or nil.
+func supported(
+	hello *tls.ClientHelloInfo,
+	certificates []tls.Certificate,
+) *tls.Certificate {
+	for index := range certificates {
+		if hello.SupportsCertificate(&certificates[index]) == nil {
+			return &certificates[index]
+		}
+	}
+
+	return nil
 }
 
 // parseCertificates returns the certificates in the PEM text. It returns an

@@ -113,7 +113,8 @@ func (h KeyHash) String() string {
 // The username must have the same spelling as identity, because a station
 // uses one identity for both. The password is the bytes of the key in OCPP
 // 1.6, and the text of the password in OCPP 2.0.1. The check takes the same
-// time for every wrong password.
+// time for every wrong password of up to 64 bytes. A longer one is no password
+// of a station, and the check refuses it at once.
 func (h KeyHash) CheckBasic(authorization, identity string) error {
 	scheme, encoded, _ := strings.Cut(authorization, " ")
 
