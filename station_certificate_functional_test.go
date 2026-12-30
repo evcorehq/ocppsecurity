@@ -11,6 +11,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"math/big"
+	"slices"
 	"testing"
 	"time"
 
@@ -209,20 +210,27 @@ func TestStationAuthorities_handshake(t *testing.T) {
 	}
 }
 
+// certificateType is the type of a PEM block with a certificate.
+const certificateType = "CERTIFICATE"
+
 func TestStationAuthorities_invalid(t *testing.T) {
 	t.Parallel()
 
 	key := ecdsaKey(t)
 	authority := parse(t, newCertificate(t, key, authorityName, owner))
+	good := encodePEM(certificateType, authority.Raw)
 	station := signStation(
 		t, authority, key, time.Now().Add(certificateLife),
 	)
 
 	for name, text := range map[string][]byte{
-		"empty":  nil,
-		"no PEM": []byte("x"),
-		"broken": encodePEM("CERTIFICATE", []byte("x")),
-		"no CA":  encodePEM("CERTIFICATE", station.Certificate[stationIndex]),
+		"empty":            nil,
+		"no PEM":           []byte("x"),
+		"broken":           encodePEM(certificateType, []byte("x")),
+		"unreadable block": slices.Concat(good, damage(good)),
+		"no CA":            encodePEM(
+			certificateType, station.Certificate[stationIndex],
+		),
 		"weak key": newCertificate(
 			t, rsaKey(t, weakBits), authorityName, owner,
 		).certificate,
