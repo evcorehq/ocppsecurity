@@ -82,9 +82,10 @@ listener := tls.NewListener(tcp, config)
   chain and its key. The spec requires cipher suites for both (A00.FR.317).
 - A station that offers less than TLS 1.2, or no suite of the list, cannot
   connect (A00.FR.314 and A00.FR.321).
-- The subject of each server certificate needs a commonName (A00.FR.510).
-- A certificate without an organizationName is accepted, although A00.FR.509
-  requires one. So a domain validated certificate from a public CA works.
+- The subject of each server certificate needs a commonName (A00.FR.510) and
+  an organizationName (A00.FR.509). A domain validated certificate from a
+  public CA, such as Let's Encrypt, has no organizationName, so
+  `ServerConfig` refuses it.
 
 Check the certificate of a station in profile 3:
 

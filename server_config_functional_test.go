@@ -398,6 +398,7 @@ func TestServerConfig_invalid(t *testing.T) {
 	other := newCertificate(t, ecdsaKey(t), serverName, owner)
 	weak := newCertificate(t, rsaKey(t, weakBits), serverName, owner)
 	noName := newCertificate(t, ecdsaKey(t), "", owner)
+	noOwner := newCertificate(t, ecdsaKey(t), serverName, "")
 
 	for name, file := range map[string]certificateFile{
 		"no certificate": {certificate: nil, key: valid.key},
@@ -405,6 +406,8 @@ func TestServerConfig_invalid(t *testing.T) {
 		"key of another": {certificate: valid.certificate, key: other.key},
 		"weak RSA key":   weak,
 		"no commonName":  noName,
+		// A domain validated certificate of a public CA (A00.FR.509).
+		"no organizationName": noOwner,
 		"broken certificate": {
 			encodePEM("CERTIFICATE", []byte("x")), valid.key,
 		},
@@ -428,18 +431,6 @@ func TestServerConfig_invalid(t *testing.T) {
 				t.Fatalf("got %v, want ErrCertificate", err)
 			}
 		})
-	}
-}
-
-// A domain validated certificate of a public CA has no organizationName.
-func TestServerConfig_noOrganizationName(t *testing.T) {
-	t.Parallel()
-
-	file := newCertificate(t, ecdsaKey(t), serverName, "")
-
-	_, err := ocppsecurity.ServerConfig(file.certificate, file.key)
-	if err != nil {
-		t.Fatalf("ServerConfig: %v", err)
 	}
 }
 
