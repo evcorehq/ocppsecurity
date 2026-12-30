@@ -8,6 +8,8 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+## [v0.2.1] - 2026-12-30
+
 ### Bug Fixes
 
 - `ServerConfig` chooses the certificate by the cipher suites that the station
