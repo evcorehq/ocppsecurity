@@ -70,6 +70,9 @@ const (
 // A00.FR.308 makes the station check only the commonName.
 //
 // It does not check the FQDN itself, nor the dates of the certificate.
+//
+// To change the certificates, call ServerConfig again. A new value in the
+// Certificates field alone does not reach a station that sends a server name.
 func ServerConfig(certificates, keys []byte) (*tls.Config, error) {
 	chain, err := parseCertificates(certificates, ErrCertificate)
 	if err != nil {
