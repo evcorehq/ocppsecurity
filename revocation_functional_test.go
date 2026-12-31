@@ -134,6 +134,7 @@ func revocationCases(t *testing.T) map[string]revocationCase {
 	station := sub.issue(t, stationSerial, stationNumber).certificate
 
 	path := []*x509.Certificate{station, sub.certificate, root.certificate}
+	short := []*x509.Certificate{station, sub.certificate}
 	chains := [][]*x509.Certificate{path}
 	good := root.revoke(t, now, nil, otherNumber)
 
@@ -166,8 +167,7 @@ func revocationCases(t *testing.T) map[string]revocationCase {
 		"no path": {good, nil, refused},
 		// The CSMS trusts the Station CA itself too.
 		"one valid path": {
-			sub.revoke(t, now, nil),
-			[][]*x509.Certificate{path, {station, sub.certificate}}, nil,
+			sub.revoke(t, now, nil), [][]*x509.Certificate{path, short}, nil,
 		},
 	}
 }
