@@ -8,6 +8,8 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+## [v0.3.0] - 2026-12-31
+
 ### Features
 
 - `StationRevocations` reads the certificate revocation lists of the station
