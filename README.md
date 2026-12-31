@@ -32,7 +32,7 @@ Profile 0 is the value of a station that uses none of them.
 | Tell whether a station may change its profile over OCPP | Store the profile of a station: the core, [evcorehq/ocpp](https://github.com/evcorehq/ocpp) |
 | Make an AuthorizationKey, hash it, and check an Authorization header | Store the hash, or send the key to a station: the core |
 | Build the TLS configuration of the CSMS: versions, cipher suites, rules of the server certificate | Listen for connections: [ocppgateway](https://github.com/evcorehq/ocppgateway) and [ocppws](https://github.com/evcorehq/ocppws) |
-| Check that a client certificate belongs to a station, and read the CAs that may sign it | Store the CAs or the serial numbers, sign a certificate, or check whether one was revoked |
+| Check that a client certificate belongs to a station, read the CAs that may sign it, and check it against their certificate revocation lists | Store the CAs or the serial numbers, sign a certificate, or download a revocation list |
 | | Build the security messages, such as SecurityEventNotification: [ocpp16messages](https://github.com/evcorehq/ocpp16messages) |
 
 `ocppsecurity` is one piece of the evcore OCPP engine. Every piece can be used

@@ -32,7 +32,8 @@ type StationSubject struct {
 // certificate of station CS12 does not match the serial number CS1.
 //
 // It does not check the certification path nor the dates (A00.FR.403). TLS
-// does that, with the pool of [StationAuthorities].
+// does that, with the pool of [StationAuthorities]. [RevocationLists.Check]
+// tells whether a CA revoked the certificate.
 func (s StationSubject) CheckCertificate(certificate *x509.Certificate) error {
 	switch {
 	case certificate == nil:

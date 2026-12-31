@@ -69,5 +69,8 @@
 //	}
 //	err := subject.CheckCertificate(state.PeerCertificates[0])
 //
-// The package does not check whether a certificate was revoked.
+// The CSMS must also verify that no CA revoked the certificate (A00.FR.705 of
+// OCPP 2.0.1 and 2.1). [StationRevocations] reads the certificate revocation
+// lists of the CAs, and [RevocationLists.Check] looks at them after each
+// handshake. The package does not download the lists.
 package ocppsecurity

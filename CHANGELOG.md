@@ -8,8 +8,18 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### Features
+
+- `StationRevocations` reads the certificate revocation lists of the station
+  CAs, and `RevocationLists.Check` refuses a station certificate that its CA
+  revoked, or whose status no current list tells ("The CSMS SHALL verify the
+  validity of the certificate with the certificate authority server",
+  A00.FR.705).
+
 ### Bug Fixes
 
+- `ServerConfig` refuses a certificate chain with an intermediate certificate
+  whose key is too weak (A00.FR.501 and A00.FR.502).
 - `ServerConfig` and `StationAuthorities` return an error when a PEM block of
   the text cannot be read. They left such a block out, so a CSMS could run
   without its ECDSA certificate (A00.FR.317) or without one of its CAs.
