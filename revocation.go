@@ -14,6 +14,9 @@ import (
 // list.
 const revocationBlock = "X509 CRL"
 
+// sameOrder is the result of Compare or Cmp for equal values.
+const sameOrder = 0
+
 // RevocationLists holds the certificate revocation lists (RFC 5280, section 5)
 // of the CAs that sign the certificates of stations. Use [StationRevocations].
 // The zero value holds no list, so its Check refuses every certificate.
@@ -86,7 +89,7 @@ func parseRevocationList(raw []byte) (*x509.RevocationList, error) {
 // Check does not look at. Package crypto/tls returns them after a handshake:
 //
 //	config.VerifyConnection = func(state tls.ConnectionState) error {
-//		if state.PeerCertificates == nil {
+//		if len(state.PeerCertificates) == 0 {
 //			return nil // The station has security profile 1 or 2.
 //		}
 //
@@ -168,7 +171,7 @@ func (r RevocationLists) newest(
 
 	for _, list := range r.lists {
 		if bytes.Equal(list.RawIssuer, issuer.RawSubject) &&
-			(newest == nil || list.ThisUpdate.After(newest.ThisUpdate)) &&
+			(newest == nil || supersedes(list, newest)) &&
 			list.CheckSignatureFrom(issuer) == nil {
 			newest = list
 		}
@@ -177,10 +180,23 @@ func (r RevocationLists) newest(
 	return newest
 }
 
+// supersedes reports whether list is newer than other. Two lists can have the
+// same second, and then the CRL number tells: it "allows users to easily
+// determine when a particular CRL supersedes another CRL" (RFC 5280, section
+// 5.2.3).
+func supersedes(list, other *x509.RevocationList) bool {
+	order := list.ThisUpdate.Compare(other.ThisUpdate)
+	if order == sameOrder && list.Number != nil && other.Number != nil {
+		order = list.Number.Cmp(other.Number)
+	}
+
+	return order > sameOrder
+}
+
 func isRevoked(list *x509.RevocationList, serialNumber *big.Int) bool {
 	return slices.ContainsFunc(list.RevokedCertificateEntries,
 		func(entry x509.RevocationListEntry) bool {
-			return entry.SerialNumber.Cmp(serialNumber) == 0
+			return entry.SerialNumber.Cmp(serialNumber) == sameOrder
 		},
 	)
 }

@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/asn1"
 	"errors"
 	"math/big"
 	"slices"
@@ -89,7 +90,7 @@ func (a *authority) revoke(
 
 	//nolint:exhaustruct_v5 // The other fields are optional.
 	raw, err := x509.CreateRevocationList(rand.Reader, &x509.RevocationList{
-		Number:                    big.NewInt(thisUpdate.Unix()),
+		Number:                    big.NewInt(thisUpdate.UnixNano()),
 		ThisUpdate:                thisUpdate,
 		NextUpdate:                thisUpdate.Add(certificateLife),
 		RevokedCertificateEntries: entries,
@@ -123,7 +124,7 @@ func revocationCases(t *testing.T) map[string]revocationCase {
 
 	const subName = "Station CA"
 
-	now := time.Now().Add(-time.Minute)
+	now := time.Now().Add(-time.Minute).Truncate(time.Second)
 	expired := now.Add(-certificateLife - time.Minute)
 	refused := ocppsecurity.ErrStationCertificate
 
@@ -148,6 +149,11 @@ func revocationCases(t *testing.T) map[string]revocationCase {
 		"revoked in the newest list": {
 			with(slices.Concat(sub.revoke(t, now, nil, stationNumber),
 				sub.revoke(t, now.Add(-time.Minute), nil))),
+			chains, refused,
+		},
+		"revoked in the list with the highest number": {
+			with(slices.Concat(sub.revoke(t, now, nil),
+				sub.revoke(t, now.Add(time.Nanosecond), nil, stationNumber))),
 			chains, refused,
 		},
 		"revoked intermediate CA": {
@@ -203,6 +209,15 @@ func checkRevocation(t *testing.T, test revocationCase) {
 func TestStationRevocations_invalid(t *testing.T) {
 	t.Parallel()
 
+	// The deltaCRLIndicator (RFC 5280, section 5.2.4), for CRL number 1.
+	//
+	//nolint:revive // The numbers are the identifier and the DER of the RFC.
+	delta := []pkix.Extension{{
+		Id:       asn1.ObjectIdentifier{2, 5, 29, 27},
+		Critical: true,
+		Value:    []byte{asn1.TagInteger, 1, 1},
+	}}
+
 	root := (*authority)(nil).issue(t, "Root CA", rootNumber)
 	good := root.revoke(t, time.Now(), nil)
 
@@ -212,10 +227,7 @@ func TestStationRevocations_invalid(t *testing.T) {
 		"certificate":      encodePEM(certificateType, root.certificate.Raw),
 		"broken":           encodePEM(revocationType, []byte("x")),
 		"unreadable block": slices.Concat(good, damage(good)),
-		// The deltaCRLIndicator (RFC 5280, section 5.2.4).
-		"delta CRL": root.revoke(t, time.Now(), []pkix.Extension{{
-			Id: []int{2, 5, 29, 27}, Critical: true, Value: []byte{2, 1, 1},
-		}}),
+		"delta CRL":        root.revoke(t, time.Now(), delta),
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
