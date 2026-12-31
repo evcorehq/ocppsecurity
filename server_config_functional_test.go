@@ -419,6 +419,9 @@ func TestServerConfig_invalid(t *testing.T) {
 			slices.Concat(valid.certificate, other.certificate),
 			slices.Concat(valid.key, damage(other.key)),
 		},
+		"weak key behind the server certificate": {
+			slices.Concat(valid.certificate, weak.certificate), valid.key,
+		},
 		"broken key": {
 			valid.certificate, encodePEM("PRIVATE KEY", []byte("x")),
 		},

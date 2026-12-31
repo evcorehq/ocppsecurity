@@ -63,8 +63,8 @@ const (
 // ServerConfig returns an error that wraps [ErrCertificate] if:
 //   - a PEM block cannot be read, there is no key, or a key has no
 //     certificate
-//   - the key of a server certificate is an RSA key under 2048 bits, a curve
-//     under 224 bits, or neither RSA nor ECDSA (A00.FR.501 to A00.FR.503)
+//   - the key of a certificate is an RSA key under 2048 bits, a curve under 224
+//     bits, or neither RSA nor ECDSA (A00.FR.501 to A00.FR.503)
 //   - a server certificate has no commonName in its subject, which must be
 //     the FQDN of the CSMS (A00.FR.510)
 //   - a server certificate has no organizationName in its subject
@@ -77,6 +77,11 @@ const (
 // Certificates field alone does not reach a station that sends a server name.
 func ServerConfig(certificates, keys []byte) (*tls.Config, error) {
 	chain, err := parseCertificates(certificates, ErrCertificate)
+	if err != nil {
+		return nil, err
+	}
+
+	err = checkKeys(chain)
 	if err != nil {
 		return nil, err
 	}
@@ -325,7 +330,21 @@ func checkServerCertificate(certificate *x509.Certificate) error {
 		)
 	}
 
-	return checkKey(certificate, ErrCertificate)
+	return nil
+}
+
+// checkKeys checks the key of each certificate, also of the ones that follow a
+// server certificate: "All certificates SHALL use a private key that provides
+// security equivalent to a symmetric key of at least 112 bits" (A00.FR.501).
+func checkKeys(certificates []*x509.Certificate) error {
+	for _, certificate := range certificates {
+		err := checkKey(certificate, ErrCertificate)
+		if err != nil {
+			return err
+		}
+	}
+
+	return nil
 }
 
 // checkKey returns an error that wraps kind if the key of the certificate is

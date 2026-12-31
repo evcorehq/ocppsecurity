@@ -43,9 +43,14 @@ var (
 	// the certificates of stations.
 	ErrAuthority = errors.New("ocppsecurity: invalid station CA")
 
+	// ErrRevocationList means that a text holds no usable certificate
+	// revocation list for the certificates of stations.
+	ErrRevocationList = errors.New("ocppsecurity: invalid revocation list")
+
 	// ErrStationCertificate means that the certificate of a connection does
-	// not belong to the station (OCPP 1.6 Security Whitepaper, A00.FR.404,
-	// A00.FR.405 and A00.FR.407). The CSMS ends the connection.
+	// not belong to the station, or that its CA revoked it (OCPP 1.6 Security
+	// Whitepaper, A00.FR.404, A00.FR.405, A00.FR.407 and A00.FR.704). The CSMS
+	// ends the connection.
 	ErrStationCertificate = errors.New(
 		"ocppsecurity: wrong or missing station certificate",
 	)

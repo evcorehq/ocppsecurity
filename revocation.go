@@ -1,0 +1,201 @@
+package ocppsecurity
+
+import (
+	"bytes"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"fmt"
+	"math/big"
+	"slices"
+	"time"
+)
+
+// revocationBlock is the type of a PEM block with a certificate revocation
+// list.
+const revocationBlock = "X509 CRL"
+
+// RevocationLists holds the certificate revocation lists (RFC 5280, section 5)
+// of the CAs that sign the certificates of stations. Use [StationRevocations].
+// The zero value holds no list, so its Check refuses every certificate.
+type RevocationLists struct {
+	lists []*x509.RevocationList
+}
+
+// StationRevocations returns the certificate revocation lists in the PEM text
+// lists. Each CA in the certification path of a station needs one: the CA
+// that signed the certificate of the station, and each intermediate CA between
+// that one and a CA of [StationAuthorities].
+//
+// StationRevocations returns an error that wraps [ErrRevocationList] if the
+// text has no list, or if one cannot be read, has no nextUpdate (RFC 5280,
+// section 5.1.2.5) or has a critical extension. Such an extension limits the
+// list to a part of the certificates, for example in a delta CRL: "If a CRL
+// contains a critical extension that the application cannot process, then the
+// application MUST NOT use that CRL to determine the status of certificates"
+// (section 5.2).
+func StationRevocations(lists []byte) (RevocationLists, error) {
+	var result RevocationLists
+
+	blocks, err := pemBlocks(lists, ErrRevocationList)
+	if err != nil {
+		return result, err
+	}
+
+	for _, block := range blocks {
+		if block.Type != revocationBlock {
+			continue
+		}
+
+		list, err := parseRevocationList(block.Bytes)
+		if err != nil {
+			return RevocationLists{}, err
+		}
+
+		result.lists = append(result.lists, list)
+	}
+
+	if result.lists == nil {
+		return result, fmt.Errorf("%w: no list", ErrRevocationList)
+	}
+
+	return result, nil
+}
+
+func parseRevocationList(raw []byte) (*x509.RevocationList, error) {
+	list, err := x509.ParseRevocationList(raw)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrRevocationList, err)
+	}
+
+	if list.NextUpdate.IsZero() || hasCritical(list) {
+		return nil, fmt.Errorf(
+			"%w: the list of %s has no nextUpdate, or a critical extension "+
+				"(RFC 5280, sections 5.1.2.5 and 5.2)",
+			ErrRevocationList, list.Issuer,
+		)
+	}
+
+	return list, nil
+}
+
+// Check returns nil if one of the certification paths in chains holds no
+// revoked certificate: "The CSMS SHALL verify the validity of the certificate
+// with the certificate authority server" (OCPP 2.0.1 and 2.1, A00.FR.705;
+// A00.FR.704 of the OCPP 1.6 Security Whitepaper). Each path starts with the
+// certificate of the station and ends with a CA that the CSMS trusts, which
+// Check does not look at. Package crypto/tls returns them after a handshake:
+//
+//	config.VerifyConnection = func(state tls.ConnectionState) error {
+//		if state.PeerCertificates == nil {
+//			return nil // The station has security profile 1 or 2.
+//		}
+//
+//		return lists.Check(state.VerifiedChains)
+//	}
+//
+// Otherwise it returns an error that wraps [ErrStationCertificate]. It does so
+// too when the status of a certificate is unknown: r has no list that its CA
+// signed, or the time for the next update of the newest one has passed. So get
+// a new list from the CA in time.
+func (r RevocationLists) Check(chains [][]*x509.Certificate) error {
+	now := time.Now()
+	refused := fmt.Errorf(
+		"%w: no certification path (A00.FR.403)", ErrStationCertificate,
+	)
+
+	for _, chain := range chains {
+		refused = r.checkPath(chain, now)
+		if refused == nil {
+			return nil
+		}
+	}
+
+	return refused
+}
+
+// checkPath checks each certificate of the path but the last one, which is a CA
+// that the CSMS trusts.
+func (r RevocationLists) checkPath(
+	path []*x509.Certificate,
+	now time.Time,
+) error {
+	var certificate *x509.Certificate
+
+	for _, issuer := range path {
+		if certificate != nil {
+			err := r.checkCertificate(certificate, issuer, now)
+			if err != nil {
+				return err
+			}
+		}
+
+		certificate = issuer
+	}
+
+	return nil
+}
+
+// checkCertificate checks the certificate against the list of its issuer.
+func (r RevocationLists) checkCertificate(
+	certificate, issuer *x509.Certificate,
+	now time.Time,
+) error {
+	list := r.newest(issuer)
+
+	switch {
+	case list == nil || now.Before(list.ThisUpdate) ||
+		now.After(list.NextUpdate):
+		return fmt.Errorf(
+			"%w: no current revocation list of %s (A00.FR.705)",
+			ErrStationCertificate, issuer.Subject,
+		)
+	case isRevoked(list, certificate.SerialNumber):
+		return fmt.Errorf(
+			"%w: %s revoked the certificate of %s (A00.FR.705)",
+			ErrStationCertificate, issuer.Subject, certificate.Subject,
+		)
+	default:
+		return nil
+	}
+}
+
+// newest returns the newest list that issuer signed, or nil. CheckSignatureFrom
+// also checks that issuer may sign one.
+func (r RevocationLists) newest(
+	issuer *x509.Certificate,
+) *x509.RevocationList {
+	var newest *x509.RevocationList
+
+	for _, list := range r.lists {
+		if bytes.Equal(list.RawIssuer, issuer.RawSubject) &&
+			(newest == nil || list.ThisUpdate.After(newest.ThisUpdate)) &&
+			list.CheckSignatureFrom(issuer) == nil {
+			newest = list
+		}
+	}
+
+	return newest
+}
+
+func isRevoked(list *x509.RevocationList, serialNumber *big.Int) bool {
+	return slices.ContainsFunc(list.RevokedCertificateEntries,
+		func(entry x509.RevocationListEntry) bool {
+			return entry.SerialNumber.Cmp(serialNumber) == 0
+		},
+	)
+}
+
+// hasCritical reports whether the list or one of its entries has a critical
+// extension.
+func hasCritical(list *x509.RevocationList) bool {
+	isCritical := func(extension pkix.Extension) bool {
+		return extension.Critical
+	}
+
+	return slices.ContainsFunc(list.Extensions, isCritical) ||
+		slices.ContainsFunc(list.RevokedCertificateEntries,
+			func(entry x509.RevocationListEntry) bool {
+				return slices.ContainsFunc(entry.Extensions, isCritical)
+			},
+		)
+}
