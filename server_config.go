@@ -350,19 +350,32 @@ func checkKeys(certificates []*x509.Certificate) error {
 // checkKey returns an error that wraps kind if the key of the certificate is
 // weaker than section 2.6.1 allows.
 func checkKey(certificate *x509.Certificate, kind error) error {
-	switch key := certificate.PublicKey.(type) {
-	case *rsa.PublicKey:
-		if key.N.BitLen() >= minRSABits {
-			return nil
-		}
-	case *ecdsa.PublicKey:
-		if key.Curve.Params().BitSize >= minCurveBits {
+	switch certificate.PublicKey.(type) {
+	case *rsa.PublicKey, *ecdsa.PublicKey:
+		if !isWeak(certificate) {
 			return nil
 		}
 	default:
 		// Another algorithm is not one of the suites of A00.FR.317.
 	}
 
+	return weakKeyError(kind)
+}
+
+// isWeak reports whether the certificate has an RSA or ECDSA key that is too
+// small (A00.FR.502 and A00.FR.503).
+func isWeak(certificate *x509.Certificate) bool {
+	switch key := certificate.PublicKey.(type) {
+	case *rsa.PublicKey:
+		return key.N.BitLen() < minRSABits
+	case *ecdsa.PublicKey:
+		return key.Curve.Params().BitSize < minCurveBits
+	default:
+		return false
+	}
+}
+
+func weakKeyError(kind error) error {
 	return fmt.Errorf(
 		"%w: not an RSA key of 2048 bits or more, nor an ECDSA key of 224 "+
 			"bits or more (A00.FR.502 and A00.FR.503)", kind,

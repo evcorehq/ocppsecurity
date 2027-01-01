@@ -8,6 +8,20 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### Bug Fixes
+
+- `RevocationLists.Check` counts the revocations of every list of a CA that no
+  other list clearly supersedes, by its date and its CRL number (RFC 5280,
+  section 5.2.3). Before, a revoked certificate passed when two lists had the
+  same date and number, or when they disagreed about which one is newer.
+  ([#29](https://github.com/evcorehq/ocppsecurity/pull/29))
+- `RevocationLists.Check` uses the current list of a CA when there is also one
+  of the future. Before, it refused every station of that CA.
+  ([#29](https://github.com/evcorehq/ocppsecurity/pull/29))
+- `RevocationLists.Check` refuses a path with an intermediate CA whose RSA or
+  ECDSA key is too small (A00.FR.501 to A00.FR.503).
+  ([#29](https://github.com/evcorehq/ocppsecurity/pull/29))
+
 ### Documentation
 
 - The testing guide names PostgreSQL 16, the oldest version that EVCore supports,

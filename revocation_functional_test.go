@@ -4,7 +4,9 @@ package ocppsecurity_test
 
 import (
 	"crypto"
+	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/rsa"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/asn1"
@@ -33,7 +35,14 @@ func (a *authority) issue(
 ) authority {
 	t.Helper()
 
-	key := ecdsaKey(t)
+	return a.issueKey(t, commonName, number, ecdsaKey(t))
+}
+
+// issueKey is issue with the key of the certificate.
+func (a *authority) issueKey(
+	t *testing.T, commonName string, number int64, key crypto.Signer,
+) authority {
+	t.Helper()
 
 	//nolint:exhaustruct_v5 // The zero values suit a test certificate.
 	template := &x509.Certificate{
@@ -78,6 +87,21 @@ func (a *authority) revoke(
 ) []byte {
 	t.Helper()
 
+	return a.numbered(
+		t, thisUpdate.UnixNano(), thisUpdate, extensions, numbers...,
+	)
+}
+
+// numbered is revoke with the CRL number.
+func (a *authority) numbered(
+	t *testing.T,
+	number int64,
+	thisUpdate time.Time,
+	extensions []pkix.Extension,
+	numbers ...int64,
+) []byte {
+	t.Helper()
+
 	const none = 0
 
 	entries := make([]x509.RevocationListEntry, none, len(numbers))
@@ -90,7 +114,7 @@ func (a *authority) revoke(
 
 	//nolint:exhaustruct_v5 // The other fields are optional.
 	raw, err := x509.CreateRevocationList(rand.Reader, &x509.RevocationList{
-		Number:                    big.NewInt(thisUpdate.UnixNano()),
+		Number:                    big.NewInt(number),
 		ThisUpdate:                thisUpdate,
 		NextUpdate:                thisUpdate.Add(certificateLife),
 		RevokedCertificateEntries: entries,
@@ -102,6 +126,9 @@ func (a *authority) revoke(
 
 	return encodePEM(revocationType, raw)
 }
+
+// rootName is the name of the CA that the CSMS trusts.
+const rootName = "Root CA"
 
 // Serial numbers of the certificates in the tests.
 const (
@@ -128,7 +155,7 @@ func revocationCases(t *testing.T) map[string]revocationCase {
 	expired := now.Add(-certificateLife - time.Minute)
 	refused := ocppsecurity.ErrStationCertificate
 
-	root := (*authority)(nil).issue(t, "Root CA", rootNumber)
+	root := (*authority)(nil).issue(t, rootName, rootNumber)
 	sub := root.issue(t, subName, subNumber)
 	// It has the name of the Station CA, and another key.
 	forger := (*authority)(nil).issue(t, subName, subNumber)
@@ -206,6 +233,112 @@ func checkRevocation(t *testing.T, test revocationCase) {
 	}
 }
 
+// Two lists of one CA can disagree about which one is newer, for example when
+// its clock or its CRL number went back. Then each revocation counts.
+func TestRevocationLists_Check_twoLists(t *testing.T) {
+	t.Parallel()
+
+	const low, high = 1, 2
+
+	root := (*authority)(nil).issue(t, rootName, rootNumber)
+	station := root.issue(t, stationSerial, stationNumber).certificate
+	chains := [][]*x509.Certificate{{station, root.certificate}}
+	refused := ocppsecurity.ErrStationCertificate
+	now := time.Now().Add(-time.Minute).Truncate(time.Second)
+
+	list := func(number int64, at time.Time, revoked ...int64) []byte {
+		return root.numbered(t, number, at, nil, revoked...)
+	}
+
+	for name, test := range map[string]struct {
+		one, other []byte
+		want       error
+	}{
+		"same date and number": {
+			list(low, now), list(low, now, stationNumber), refused,
+		},
+		"higher number, earlier date": {
+			list(low, now), list(high, now.Add(-time.Second), stationNumber),
+			refused,
+		},
+		"lower number, later date": {
+			list(high, now.Add(-time.Second)), list(low, now, stationNumber),
+			refused,
+		},
+		"newer list no longer revokes": {
+			list(low, now.Add(-time.Second), stationNumber), list(high, now),
+			nil,
+		},
+		"list of the future": {
+			list(low, now), list(high, now.Add(time.Hour)), nil,
+		},
+		"revoked in a list of the future": {
+			list(low, now), list(high, now.Add(time.Hour), stationNumber),
+			refused,
+		},
+		"one of two lists expired": {
+			list(low, now), list(high, now.Add(-certificateLife)), refused,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			checkRevocation(t, revocationCase{
+				slices.Concat(test.one, test.other), chains, test.want,
+			})
+			checkRevocation(t, revocationCase{
+				slices.Concat(test.other, test.one), chains, test.want,
+			})
+		})
+	}
+}
+
+// "All certificates SHALL use a private key that provides security equivalent
+// to a symmetric key of at least 112 bits" (A00.FR.501). An Ed25519 key does.
+func TestRevocationLists_Check_intermediateKey(t *testing.T) {
+	t.Parallel()
+
+	const weakBits, strongBits = 1024, 2048
+
+	weak, weakErr := rsa.GenerateKey(rand.Reader, weakBits)
+	strong, strongErr := rsa.GenerateKey(rand.Reader, strongBits)
+	_, edwards, edwardsErr := ed25519.GenerateKey(rand.Reader)
+
+	err := errors.Join(weakErr, strongErr, edwardsErr)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	now := time.Now().Add(-time.Minute).Truncate(time.Second)
+	root := (*authority)(nil).issue(t, rootName, rootNumber)
+
+	for name, test := range map[string]struct {
+		key  crypto.Signer
+		want error
+	}{
+		"RSA of 1024 bits": {weak, ocppsecurity.ErrStationCertificate},
+		"RSA of 2048 bits": {strong, nil},
+		"Ed25519":          {edwards, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			sub := root.issueKey(t, "Station CA", subNumber, test.key)
+			station := sub.issue(t, stationSerial, stationNumber).certificate
+
+			checkRevocation(t, revocationCase{
+				slices.Concat(
+					root.revoke(t, now, nil), sub.revoke(t, now, nil),
+				),
+				[][]*x509.Certificate{
+					{station, sub.certificate, root.certificate},
+				},
+				test.want,
+			})
+		})
+	}
+}
+
 func TestStationRevocations_invalid(t *testing.T) {
 	t.Parallel()
 
@@ -218,7 +351,7 @@ func TestStationRevocations_invalid(t *testing.T) {
 		Value:    []byte{asn1.TagInteger, 1, 1},
 	}}
 
-	root := (*authority)(nil).issue(t, "Root CA", rootNumber)
+	root := (*authority)(nil).issue(t, rootName, rootNumber)
 	good := root.revoke(t, time.Now(), nil)
 
 	for name, text := range map[string][]byte{

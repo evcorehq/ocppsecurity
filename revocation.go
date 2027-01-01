@@ -99,7 +99,11 @@ func parseRevocationList(raw []byte) (*x509.RevocationList, error) {
 // Otherwise it returns an error that wraps [ErrStationCertificate]. It does so
 // too when the status of a certificate is unknown: r has no list that its CA
 // signed, or the time for the next update of the newest one has passed. So get
-// a new list from the CA in time.
+// a new list from the CA in time. When r has more than one list of a CA, and no
+// one of them is clearly the newest, a revocation in each of them counts.
+//
+// Check also refuses a certificate in the path with an RSA key below 2048 bits
+// or an ECDSA key below 224 bits (A00.FR.501 to A00.FR.503).
 func (r RevocationLists) Check(chains [][]*x509.Certificate) error {
 	now := time.Now()
 	refused := fmt.Errorf(
@@ -138,59 +142,98 @@ func (r RevocationLists) checkPath(
 	return nil
 }
 
-// checkCertificate checks the certificate against the list of its issuer.
+// checkCertificate checks the key of the certificate, and the certificate
+// against the latest lists of its issuer.
 func (r RevocationLists) checkCertificate(
 	certificate, issuer *x509.Certificate,
 	now time.Time,
 ) error {
-	list := r.newest(issuer)
-
-	switch {
-	case list == nil || now.Before(list.ThisUpdate) ||
-		now.After(list.NextUpdate):
-		return fmt.Errorf(
-			"%w: no current revocation list of %s (A00.FR.705)",
-			ErrStationCertificate, issuer.Subject,
-		)
-	case isRevoked(list, certificate.SerialNumber):
-		return fmt.Errorf(
-			"%w: %s revoked the certificate of %s (A00.FR.705)",
-			ErrStationCertificate, issuer.Subject, certificate.Subject,
-		)
-	default:
-		return nil
+	if isWeak(certificate) {
+		return weakKeyError(ErrStationCertificate)
 	}
-}
 
-// newest returns the newest list that issuer signed, or nil. CheckSignatureFrom
-// also checks that issuer may sign one.
-func (r RevocationLists) newest(
-	issuer *x509.Certificate,
-) *x509.RevocationList {
-	var newest *x509.RevocationList
+	isCurrent := false
 
-	for _, list := range r.lists {
-		if bytes.Equal(list.RawIssuer, issuer.RawSubject) &&
-			(newest == nil || supersedes(list, newest)) &&
-			list.CheckSignatureFrom(issuer) == nil {
-			newest = list
+	for _, list := range r.latest(issuer, now) {
+		switch {
+		case isRevoked(list, certificate.SerialNumber):
+			return fmt.Errorf(
+				"%w: %s revoked the certificate of %s (A00.FR.705)",
+				ErrStationCertificate, issuer.Subject, certificate.Subject,
+			)
+		case now.After(list.NextUpdate):
+			return noCurrentList(issuer)
+		case !now.Before(list.ThisUpdate):
+			isCurrent = true
+		default:
+			// A list of the future only adds its revocations.
 		}
 	}
 
-	return newest
-}
-
-// supersedes reports whether list is newer than other. Two lists can have the
-// same second, and then the CRL number tells: it "allows users to easily
-// determine when a particular CRL supersedes another CRL" (RFC 5280, section
-// 5.2.3).
-func supersedes(list, other *x509.RevocationList) bool {
-	order := list.ThisUpdate.Compare(other.ThisUpdate)
-	if order == sameOrder && list.Number != nil && other.Number != nil {
-		order = list.Number.Cmp(other.Number)
+	if !isCurrent {
+		return noCurrentList(issuer)
 	}
 
-	return order > sameOrder
+	return nil
+}
+
+func noCurrentList(issuer *x509.Certificate) error {
+	return fmt.Errorf(
+		"%w: no current revocation list of %s (A00.FR.705)",
+		ErrStationCertificate, issuer.Subject,
+	)
+}
+
+// latest returns the lists that issuer signed, without the ones that another
+// of them supersedes. A list of the future supersedes none.
+func (r RevocationLists) latest(
+	issuer *x509.Certificate,
+	now time.Time,
+) []*x509.RevocationList {
+	signed := r.signedBy(issuer)
+
+	return slices.DeleteFunc(slices.Clone(signed),
+		func(list *x509.RevocationList) bool {
+			return slices.ContainsFunc(signed,
+				func(other *x509.RevocationList) bool {
+					return !now.Before(other.ThisUpdate) &&
+						supersedes(other, list)
+				},
+			)
+		},
+	)
+}
+
+// signedBy returns the lists that issuer signed. CheckSignatureFrom also checks
+// that issuer may sign one.
+func (r RevocationLists) signedBy(
+	issuer *x509.Certificate,
+) []*x509.RevocationList {
+	var signed []*x509.RevocationList
+
+	for _, list := range r.lists {
+		if bytes.Equal(list.RawIssuer, issuer.RawSubject) &&
+			list.CheckSignatureFrom(issuer) == nil {
+			signed = append(signed, list)
+		}
+	}
+
+	return signed
+}
+
+// supersedes reports whether list is newer than other. The CRL number "allows
+// users to easily determine when a particular CRL supersedes another CRL" (RFC
+// 5280, section 5.2.3). When the number and the date disagree, for example
+// after the clock of the CA went back, neither list supersedes the other.
+func supersedes(list, other *x509.RevocationList) bool {
+	date := list.ThisUpdate.Compare(other.ThisUpdate)
+	number := sameOrder
+
+	if list.Number != nil && other.Number != nil {
+		number = list.Number.Cmp(other.Number)
+	}
+
+	return date >= sameOrder && number >= sameOrder && date+number > sameOrder
 }
 
 func isRevoked(list *x509.RevocationList, serialNumber *big.Int) bool {
