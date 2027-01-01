@@ -22,6 +22,11 @@ with the section names of Conventional Changelog. The project follows
   ECDSA key is too small (A00.FR.501 to A00.FR.503).
   ([#29](https://github.com/evcorehq/ocppsecurity/pull/29))
 
+### Documentation
+
+- The testing guide names PostgreSQL 16, the oldest version that EVCore supports,
+  in place of 19.
+
 ## [v0.3.0] - 2026-12-31
 
 ### Features
